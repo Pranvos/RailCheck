@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🛡️ RailCheck
+# 🛡️🚂🛤️ RailCheck
 
 **Pre-launch web security scanner and interactive AppSec playground for developers and students.**
 
