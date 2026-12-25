@@ -1,1 +1,6 @@
-fastapi, uvicorn[standard], httpx, psycopg[binary,pool], pydantic, and python-dotenv
+fastapi
+uvicorn[standard]
+httpx
+psycopg[binary,pool]
+python-dotenv
+pydantic
