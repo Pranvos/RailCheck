@@ -1,4 +1,7 @@
 import httpx
+from fastapi import APIRouter, UploadFile
+
+router = APIRouter()
 
 def check_package(name: str, version: str):
     # Sends a message to "https://api.osv.dev/v1/query", and waits for response 
@@ -24,26 +27,21 @@ def check_package(name: str, version: str):
 
     return ids
 
-def check_file(path: str):
+def check_lines(lines):
     results = {}
-    # opens the file and closes when done
-    # a file is really just numbers (bytes), an encoding is the rulebook for turning those numbers into characters
-    # utf-8 is the most common one
-    with open(path, encoding="utf-8-sig") as file:
-        # iterate through the file one line at a time until u find: name, version number
-        for line in file:
-            # each line is checked for a comment and everythign before the comment is taken, then stripped
-            line = line.split("#")[0].strip()
-            # if there is no == in line then we move on to the next line
-            if "==" not in line:
-                continue
-            # the 1 indicates how many times it should be cut
-            name, version = line.split("==", 1)
-            # remove any extra in brackets
-            name = name.split("[")[0].strip()
-            # f: its like String.format in java, similair to printf() but no printing
-            label = f"{name} {version}"
-            ids = check_package(name, version.strip())
-            results[label] = ids
+    for line in lines:
+        line = line.split("#")[0].strip()
+        if "==" not in line:
+            continue
+        name, version = line.split("==", 1)
+        name = name.split("[")[0].strip()
+        label = f"{name} {version}"
+        results[label] = check_package(name, version.strip())
     return results
-print(check_file("requirements.txt"))
+
+@router.post("/dependencies/check")
+
+def check_upload(file: UploadFile):
+    text = file.file.read().decode("utf-8-sig")
+    print(file.filename, len(text.splitlines()), text[:80])
+    return check_lines(text.splitlines())

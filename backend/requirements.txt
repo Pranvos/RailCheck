@@ -4,3 +4,4 @@ httpx
 psycopg[binary,pool]
 python-dotenv
 pydantic
+python-multipart
