@@ -49,7 +49,10 @@ def check_upload(file: UploadFile):
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="Please upload a text file.")
 
-    results = check_lines(text.splitlines())
+    try:
+        results = check_lines(text.splitlines())
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Couldn't reach the vulnerability database.")
 
     # 2: Attempt to check file
     if not results:
