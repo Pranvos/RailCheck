@@ -51,7 +51,7 @@ def check_upload(file: UploadFile):
 
     results = check_lines(text.splitlines())
 
-    # 2: Attemp to check file
+    # 2: Attempt to check file
     if not results:
         raise HTTPException(status_code=400, detail="No pinned (==) packages found.")
 
