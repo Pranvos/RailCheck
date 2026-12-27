@@ -1,5 +1,5 @@
 import httpx
-from fastapi import APIRouter, UploadFile
+from fastapi import APIRouter, UploadFile, HTTPException
 
 router = APIRouter()
 
@@ -42,6 +42,16 @@ def check_lines(lines):
 @router.post("/dependencies/check")
 
 def check_upload(file: UploadFile):
-    text = file.file.read().decode("utf-8-sig")
-    print(file.filename, len(text.splitlines()), text[:80])
-    return check_lines(text.splitlines())
+    # 1: Attempt to read file as text
+    try:
+        text = file.file.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Please upload a text file.")
+
+    results = check_lines(text.splitlines())
+
+    # 2: Attemp to check file
+    if not results:
+        raise HTTPException(status_code=400, detail="No pinned (==) packages found.")
+
+    return results
