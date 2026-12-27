@@ -4,28 +4,35 @@ from fastapi import APIRouter, UploadFile, HTTPException
 router = APIRouter()
 
 def check_package(name: str, version: str):
-    # Sends a message to "https://api.osv.dev/v1/query", and waits for response 
+    # ask OSV about this package and version
     response = httpx.post(
-        # address
         "https://api.osv.dev/v1/query",
-        # message sent, were sending the specific package, where it's from and its version
         json={"package": {"name": name, "ecosystem": "PyPI"}, "version": version},
-        # wait for 10 seconds, not forever
         timeout=10,
     )
-    # if the website responds with an error, we show it here 
-    response.raise_for_status() 
+    response.raise_for_status()
 
-    # convert reply from text into Python data we can work withe
-    data = response.json()
-    # list of vulnerabilities ("problems")
-    vulns = data.get("vulns", [])
-    ids = []
+    # the list of problems OSV found
+    vulns = response.json().get("vulns", [])
+    # the list of solutions found (versions that fix the vuln)
+    found = []
 
     for v in vulns:
-        ids.append(v["id"])
+        fixes = []
+        for package in v.get("affected", []):
+            # skip other packages listed in the same problem
+            if package.get("package", {}).get("name", "").lower() != name.lower():
+                continue
+            for span in package.get("ranges", []):
+                # skip ranges that list git commit codes instead of versions
+                if span.get("type") != "ECOSYSTEM":
+                    continue
+                for event in span.get("events", []):
+                    if "fixed" in event:
+                        fixes.append(event["fixed"])
+        found.append({"id": v["id"], "fixed_in": fixes})
 
-    return ids
+    return found
 
 def check_lines(lines):
     results = {}
