@@ -44,7 +44,8 @@ def check_lines(lines):
 def check_upload(file: UploadFile):
     # 1: Attempt to read file as text
     try:
-        text = file.file.read().decode("utf-8-sig")
+        raw_data = file.file.read()
+        text = raw_data.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise HTTPException(status_code=400, detail="Please upload a text file.")
 
