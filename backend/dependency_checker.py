@@ -19,10 +19,12 @@ def check_package(name: str, version: str):
 
     for v in vulns:
         fixes = []
+        # loop through packages, skip if they are not the one we are looking for
         for package in v.get("affected", []):
             # skip other packages listed in the same problem
             if package.get("package", {}).get("name", "").lower() != name.lower():
                 continue
+            # 
             for span in package.get("ranges", []):
                 # skip ranges that list git commit codes instead of versions
                 if span.get("type") != "ECOSYSTEM":
@@ -30,7 +32,8 @@ def check_package(name: str, version: str):
                 for event in span.get("events", []):
                     if "fixed" in event:
                         fixes.append(event["fixed"])
-        found.append({"id": v["id"], "fixed_in": fixes})
+        severity = v.get("database_specific", {}).get("severity", "UNKNOWN")
+        found.append({"id": v["id"], "severity": severity, "fixed_in": fixes})
 
     return found
 
