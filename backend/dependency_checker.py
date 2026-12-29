@@ -1,3 +1,12 @@
+"""Check pinned PyPI requirements against OSV.
+
+Accepts UTF-8 ``name==version`` lines and queries OSV online. Network/HTTP
+errors return HTTP 502; invalid UTF-8 returns HTTP 400. This prototype ignores
+unsupported lines and does not support other ecosystems, pagination, strict
+response validation, or CI policy. Missing ``vulns`` may appear as no findings,
+so empty results are not authoritative.
+"""
+
 import httpx
 from fastapi import APIRouter, UploadFile, HTTPException
 

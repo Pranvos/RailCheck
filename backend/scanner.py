@@ -112,3 +112,4 @@ async def run_passive_scan(target_url: str) -> dict:
         "D" if score >= 60 else
         "F"
     )
+    return {"score": score, "grade": grade, "findings": findings}
