@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from db import pool, init_db, close_db
 from scanner import run_passive_scan
-from dependency_checker import router as dependency_router
+from dependency_checker import router as dependency_checker_router
 
 #Opens supabase connection pool when the 
 # server boots(init_db) and closes it cleanly 
@@ -18,14 +18,14 @@ async def lifespan(app: FastAPI):
 
 #Instantiates the FastAPI application and authorizes React dev server
 app = FastAPI(title="RailCheck API", lifespan=lifespan)
+app.include_router(dependency_checker_router, prefix="/api")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(dependency_router, prefix="/api")
 
 #ScanRequest validates incoming JSON before code is executed. 
 class ScanRequest(BaseModel):

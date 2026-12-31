@@ -36,7 +36,22 @@
 
 ###  Secret & Dependency Scanning
 * **Public JS Bundle Secret Scanner:** Parses linked `<script>` assets and scans for exposed AWS keys, Stripe tokens, and Firebase credentials using regex and Shannon entropy analysis.
-* **Dependency Vulnerability Check:** Audits `package.json` and `requirements.txt` files against the [OSV.dev](https://osv.dev/) database.
+* **Dependency Vulnerability Check (prototype):** The current backend accepts pinned PyPI requirements lines (`name==version`) and queries the [OSV.dev](https://osv.dev/) API. It does not currently scan `package.json`, general lockfiles, or SBOMs.
+
+#### Current OSV checker behavior and limitations
+
+The implementation in `backend/dependency_checker.py` makes one remote OSV `/v1/query` request per recognized pinned requirement. An OSV/network/HTTP error is returned as an API error (HTTP 502); invalid UTF-8 uploads are rejected (HTTP 400). There is no local ecosystem database or offline fallback, so an unavailable OSV service must not be interpreted as a clean scan.
+
+This is not yet a production or CI-ready scanner:
+
+* The parser only recognizes `name==version` lines. Other lines are ignored, including unsupported lockfile/SBOM formats; if no pinned lines are recognized, the endpoint returns HTTP 400. A file with both recognized and unrecognized lines can produce a partial result without warning.
+* Only the PyPI ecosystem is queried. Package names are sent as supplied, and the checker does not resolve source/binary naming differences (for example, Linux distribution packages).
+* The checker does not follow OSV `next_page_token` values. OSV documents pagination for large `/v1/query` results; results may therefore be incomplete when a response is paginated. See the [OSV query API pagination documentation](https://google.github.io/osv.dev/post-v1-query/#pagination).
+* The response is not schema-validated. A successful response without a `vulns` field currently defaults to an empty list, which can look like zero advisories. Empty results should not be considered authoritative until this is fixed.
+* There is no retry/backoff or distinct rate-limit handling. HTTP errors, including rate-limit responses, surface as HTTP 502 rather than as findings.
+* No CI exit-code or merge policy is implemented. A future CI integration must choose whether to fail on any advisory, only newly introduced advisories, or warn while reporting parser/operational errors.
+
+Treat results as preliminary until response validation, pagination, complete input parsing, and an explicit CI policy are implemented.
 
 ###  Safe Active Probes & Student Sandbox
 * **Non-Destructive Probing:** Tests verified staging endpoints for reflected XSS using benign canary strings and checks for raw SQL error disclosures without mutating database state.
@@ -49,7 +64,7 @@
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, Lucide Icons, TanStack Query, Recharts |
+| **Frontend prototype** | React, TypeScript, Vite, CSS |
 | **Backend** | Python 3.12+, FastAPI, Uvicorn, Pydantic |
 | **Database** | PostgreSQL (Neon / Supabase), `psycopg` 3 (async raw SQL) / SQLAlchemy |
 | **Security & Network** | `httpx`, `dnspython`, `BeautifulSoup4`, Python `ssl` & `cryptography` |
@@ -65,13 +80,33 @@ railcheck/
 │   ├── .env                 # Environment variables (DATABASE_URL, JWT secrets)
 │   ├── requirements.txt     # Python dependencies
 │   ├── schema.sql           # Relational PostgreSQL table definitions
-│   ├── db.py                # Async psycopg connection pool & schema runner
+│   ├── db.py                # Async psycopg connection pool
 │   ├── models.py            # Pydantic request/response schemas
-│   ├── scanner.py           # Passive header, cookie, TLS, and secret scanners
+│   ├── scanner.py           # Passive HTTP header, CORS, and cookie checks
 │   └── main.py              # FastAPI routes and CORS configuration
 └── frontend/
     ├── src/
-    │   ├── api/             # Typed API client hooks
-    │   ├── components/      # Grade ring, header audit table, CVE cards, labs
-    │   └── pages/           # Dashboard, Domain Verification, Break & Fix Sandbox
-    └── package.json
+    │   ├── lib/api.ts       # Typed client for the FastAPI endpoints
+    │   ├── App.tsx          # Low-fidelity scan and dependency-check workspace
+    │   └── App.css          # Prototype layout and responsive styles
+    ├── package.json       # Vite, React, TypeScript scripts and dependencies
+    └── .env.example       # Example backend URL configuration
+```
+
+## Run the frontend prototype
+
+Start the backend from `backend/` with `uvicorn main:app --reload`, then start
+the frontend in another terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The backend also needs a working PostgreSQL `DATABASE_URL` and the tables from
+`backend/schema.sql` created in that database.
+
+Open the Vite URL (usually `http://localhost:5173`). The frontend calls the
+health, scan, saved-report, and dependency-check endpoints. Configure
+`VITE_API_BASE_URL` in `frontend/.env` if the backend is hosted elsewhere.
