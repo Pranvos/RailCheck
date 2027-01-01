@@ -41,3 +41,19 @@ CREATE TABLE IF NOT EXISTS findings (
     -- Optional copy-pasteable code snippet showing how to fix the issue
     fix_snippet TEXT
 );
+
+-- Stores each domain verification request
+CREATE TABLE IF NOT EXISTS domain_checks (
+    -- userid is allowed to be empty for now, until logins work
+    -- numbers rows 1,2,3 by itself
+    id SERIAL PRIMARY KEY,
+    -- must match a real user, deleting the user deletes these rows
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    -- text can't be left empty
+    domain TEXT NOT NULL,
+    token TEXT NOT NULL,
+    -- yes/no, starts as no
+    verified BOOLEAN NOT NULL DEFAULT FALSE,
+    -- fills in the current time
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
