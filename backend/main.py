@@ -26,7 +26,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.include_router(dependency_router, prefix="/api")
 
 #ScanRequest validates incoming JSON before code is executed. 
 class ScanRequest(BaseModel):

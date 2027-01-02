@@ -6,10 +6,50 @@ import {
   uploadRequirements,
   type DependencyResults,
   type ScanReport,
+  type Vulnerability,
 } from './lib/api'
 import './App.css'
 
 type HealthState = 'checking' | 'connected' | 'database-down' | 'offline'
+type RiskLevel = 'critical' | 'high' | 'moderate' | 'low' | 'unknown' | 'clear'
+
+const riskOrder: Record<RiskLevel, number> = {
+  clear: 0,
+  unknown: 1,
+  low: 2,
+  moderate: 3,
+  high: 4,
+  critical: 5,
+}
+
+function riskForSeverity(severity: string): RiskLevel {
+  switch (severity.toUpperCase()) {
+    case 'CRITICAL':
+      return 'critical'
+    case 'HIGH':
+      return 'high'
+    case 'MODERATE':
+    case 'MEDIUM':
+      return 'moderate'
+    case 'LOW':
+      return 'low'
+    default:
+      return 'unknown'
+  }
+}
+
+function highestRisk(vulnerabilities: Vulnerability[]): RiskLevel {
+  return vulnerabilities.reduce<RiskLevel>((highest, vulnerability) => {
+    const risk = riskForSeverity(vulnerability.severity)
+    return riskOrder[risk] > riskOrder[highest] ? risk : highest
+  }, 'clear')
+}
+
+function riskLabel(risk: RiskLevel) {
+  return risk === 'clear'
+    ? 'Clear'
+    : `${risk.charAt(0).toUpperCase()}${risk.slice(1)}`
+}
 
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong.'
@@ -26,6 +66,7 @@ function App() {
   const [requirementsFile, setRequirementsFile] = useState<File | null>(null)
   const [dependencyResults, setDependencyResults] =
     useState<DependencyResults | null>(null)
+  const [selectedPackage, setSelectedPackage] = useState<string | null>(null)
   const [dependencyError, setDependencyError] = useState('')
   const [checkingDependencies, setCheckingDependencies] = useState(false)
 
@@ -88,7 +129,9 @@ function App() {
     setCheckingDependencies(true)
     setDependencyError('')
     try {
-      setDependencyResults(await uploadRequirements(requirementsFile))
+      const results = await uploadRequirements(requirementsFile)
+      setDependencyResults(results)
+      setSelectedPackage(null)
     } catch (error) {
       setDependencyError(messageOf(error))
     } finally {
@@ -102,6 +145,18 @@ function App() {
         0,
       )
     : undefined
+  const dependencyPackages = dependencyResults
+    ? Object.entries(dependencyResults)
+    : []
+  const selectedPackageEntry = dependencyPackages.find(
+    ([name]) => name === selectedPackage,
+  )
+  const selectedVulnerabilities = selectedPackageEntry?.[1] ?? []
+  const selectedRisk = highestRisk(selectedVulnerabilities)
+  const selectedSeverityCount = selectedVulnerabilities.filter(
+    (vulnerability) =>
+      riskForSeverity(vulnerability.severity) === selectedRisk,
+  ).length
 
   return (
     <div className="app-shell">
@@ -192,9 +247,17 @@ function App() {
             <strong>
               {vulnerabilityCount === undefined
                 ? 'Not checked'
-                : `${vulnerabilityCount} found`}
+                : selectedPackageEntry
+                  ? `${vulnerabilityCount} found`
+                  : 'Results ready'}
             </strong>
-            <small>PyPI requirements only</small>
+            <small>
+              {selectedPackageEntry
+                ? 'PyPI requirements only'
+                : vulnerabilityCount === undefined
+                  ? 'PyPI requirements only'
+                  : 'Select a cargo to reveal results'}
+            </small>
           </article>
         </section>
 
@@ -354,36 +417,141 @@ function App() {
                 <p className="eyebrow">OSV LOOKUP</p>
                 <h3>Dependency results</h3>
               </div>
-              <span>{vulnerabilityCount} advisories</span>
+              <span>
+                {selectedPackageEntry
+                  ? `${selectedVulnerabilities.length} selected advisories`
+                  : 'Select a cargo to reveal advisories'}
+              </span>
             </div>
             <p className="result-caveat">
               Preliminary results: this prototype does not yet validate OSV
               response shapes or follow pagination tokens.
             </p>
-            {Object.entries(dependencyResults).map(([packageName, vulns]) => (
-              <div className="package-result" key={packageName}>
-                <strong>{packageName}</strong>
-                {vulns.length === 0 ? (
-                  <span>No advisories returned</span>
-                ) : (
-                  <ul>
-                    {vulns.map((vulnerability) => (
-                      <li key={vulnerability.id}>
-                        <span className="severity">
-                          {vulnerability.severity}
-                        </span>
-                        <strong>{vulnerability.id}</strong>
-                        <span>
-                          {vulnerability.fixed_in.length
-                            ? `Fix: ${vulnerability.fixed_in.join(', ')}`
-                            : 'No fixed version listed'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            <div className="train-legend" role="group" aria-label="Severity legend">
+              {(
+                ['critical', 'high', 'moderate', 'low', 'unknown', 'clear'] as const
+              ).map((risk) => (
+                <span
+                  className={
+                    selectedPackageEntry && selectedRisk === risk
+                      ? `active risk-${risk}`
+                      : undefined
+                  }
+                  key={risk}
+                >
+                  <i className={`legend-dot risk-${risk}`} aria-hidden="true" />
+                  {riskLabel(risk)}
+                </span>
+              ))}
+            </div>
+            <div
+              className="train-viewport"
+              role="group"
+              aria-label="Dependency train, select a package car to view its advisories"
+            >
+              <div className="dependency-train">
+                {dependencyPackages.map(([packageName, vulns]) => {
+                  const risk = highestRisk(vulns)
+                  const isSelected = packageName === selectedPackageEntry?.[0]
+
+                  return (
+                    <button
+                      className={
+                        isSelected
+                          ? `dependency-car risk-${risk} selected`
+                          : 'dependency-car risk-neutral'
+                      }
+                      type="button"
+                      key={packageName}
+                      aria-pressed={isSelected}
+                      aria-label={
+                        isSelected
+                          ? `${packageName}: ${vulns.length} advisories, highest severity ${riskLabel(risk)}`
+                          : `${packageName}: select to reveal advisories`
+                      }
+                      onClick={() =>
+                        setSelectedPackage((current) =>
+                          current === packageName ? null : packageName,
+                        )
+                      }
+                    >
+                      <img className="car-art" src="/train-cargo.png" alt="" />
+                      <strong className="car-package">{packageName}</strong>
+                      {isSelected ? (
+                        <>
+                          <span className="car-status">
+                            <i className="car-status-light" aria-hidden="true" />
+                            {riskLabel(risk)}
+                          </span>
+                          <span className="car-count">
+                            {vulns.length}{' '}
+                            {vulns.length === 1 ? 'advisory' : 'advisories'}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="car-hint">Click to inspect</span>
+                      )}
+                    </button>
+                  )
+                })}
+                <div className="train-engine" role="img" aria-label="RailCheck locomotive">
+                  <img src="/train.png" alt="" />
+                </div>
               </div>
-            ))}
+            </div>
+            <p className="train-instruction">
+              Select a package car to inspect its advisories and suggested fixes.
+            </p>
+            {selectedPackageEntry && (
+              <article className="train-inspector">
+                <div className="inspector-heading">
+                  <div>
+                    <p className="eyebrow">SELECTED PACKAGE</p>
+                    <h4>{selectedPackageEntry[0]}</h4>
+                  </div>
+                  <span className={`risk-badge risk-${selectedRisk}`}>
+                    {riskLabel(selectedRisk)}
+                  </span>
+                </div>
+                <p className={`selected-risk-summary risk-${selectedRisk}`}>
+                  {selectedSeverityCount
+                    ? `${selectedSeverityCount} ${riskLabel(selectedRisk)}-severity ${
+                        selectedSeverityCount === 1 ? 'advisory' : 'advisories'
+                      } highlighted`
+                    : 'No advisories to highlight'}
+                </p>
+                {selectedVulnerabilities.length ? (
+                  <ul className="advisory-list">
+                    {selectedVulnerabilities.map((vulnerability) => {
+                      const risk = riskForSeverity(vulnerability.severity)
+                      const isHighlighted =
+                        selectedRisk !== 'clear' && risk === selectedRisk
+
+                      return (
+                        <li
+                          className={`advisory-item risk-${risk}${isHighlighted ? ' matches-selected-risk' : ''}`}
+                          key={vulnerability.id}
+                        >
+                          <span className="risk-badge">
+                            {vulnerability.severity}
+                          </span>
+                          <strong>{vulnerability.id}</strong>
+                          <span className="advisory-fix">
+                            {vulnerability.fixed_in.length
+                              ? `Fix: ${vulnerability.fixed_in.join(', ')}`
+                              : 'No fixed version listed'}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : (
+                  <p className="all-clear">
+                    No advisories were returned for this package.
+                  </p>
+                )}
+              </article>
+            )}
           </section>
         )}
 

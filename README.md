@@ -110,3 +110,12 @@ The backend also needs a working PostgreSQL `DATABASE_URL` and the tables from
 Open the Vite URL (usually `http://localhost:5173`). The frontend calls the
 health, scan, saved-report, and dependency-check endpoints. Configure
 `VITE_API_BASE_URL` in `frontend/.env` if the backend is hosted elsewhere.
+
+## Run the backend (Git Bash)
+
+From the `backend/` directory:
+
+```bash
+source venv/Scripts/activate
+python -m uvicorn main:app --reload
+```
